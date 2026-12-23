@@ -261,7 +261,8 @@ class CompImageHDU(ImageHDU):
         ``quantize_level = -2.0`` so that the quantized integer levels differ
         by 2.0.  Larger negative values for ``quantize_level`` means that the
         levels are more coarsely-spaced, and will produce higher compression
-        factors.
+        factors.  ``quantize_level = 0`` turns off the quantization, for lossless
+        compression with GZIP_1 or GZIP_2.
 
         The quantization algorithm can also apply one of two random dithering
         methods in order to reduce bias in the measured intensity of background

@@ -556,6 +556,18 @@ def compress_image_data(
             "PLIO_1 compression does not support unsigned integers larger than 8 bits"
         )
 
+    # These algorithms only encode integers. Without quantization, the values
+    # would be truncated.
+    if (
+        compression_type in ("RICE_1", "PLIO_1", "HCOMPRESS_1")
+        and image_data.dtype.kind == "f"
+        and "ZSCALE" not in compressed_coldefs.dtype.names
+    ):
+        raise ValueError(
+            f"{compression_type} compression does not support floating-point data "
+            "without quantization, use GZIP_1 or GZIP_2 for lossless compression"
+        )
+
     if (
         compression_type in ("RICE_1", "PLIO_1", "HCOMPRESS_1")
         and image_data.dtype.kind in ("i", "u")

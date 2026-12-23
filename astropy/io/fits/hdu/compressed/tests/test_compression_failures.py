@@ -48,6 +48,15 @@ class TestCompressionFunction(FitsTestCase):
             )
         assert "Image data must be a numpy.ndarray" in str(exc.value)
 
+    @pytest.mark.parametrize("compression_type", ["RICE_1", "PLIO_1", "HCOMPRESS_1"])
+    def test_float_without_quantization(self, compression_type):
+        # The values used to be truncated to integers
+        hdu = fits.CompImageHDU(
+            np.full((10, 10), 1.5), compression_type=compression_type, quantize_level=0
+        )
+        with pytest.raises(ValueError, match="without quantization, use GZIP_1"):
+            hdu.writeto(self.temp("test.fits"))
+
     def test_invalid_tform(self):
         hdu = fits.CompImageHDU(np.ones((10, 10)))
         bintable = hdu._get_bintable_without_data()
