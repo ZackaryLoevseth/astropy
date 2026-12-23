@@ -389,6 +389,24 @@ def test_write_coord_cols(col, exp_output):
     assert t.colnames == ["names", "e", "d", "s", "i", "sameF", "sameI", "coord"]
 
 
+def test_write_coord_cols_declination_above_minus_one_degree():
+    """
+    Declinations between -1 and 0 degrees have to keep their sign, although
+    their number of degrees is zero.
+    """
+    t = Table({"name": ["Mintaka", "mirrored"]})
+    t["coord"] = SkyCoord("5h32m00.4s", ["-0d17m56.7s", "+0d17m56.7s"])
+    out = StringIO()
+    t.write(out, format="ascii.mrt")
+    assert out.getvalue().splitlines()[-2:] == [
+        "Mintaka   5 32 00.4000000000 -00 17 56.700000000",
+        "mirrored  5 32 00.4000000000 +00 17 56.700000000",
+    ]
+    t = ascii.read(out.getvalue(), format="mrt")
+    assert list(t["DE-"]) == ["-", "+"]
+    assert list(t["DEd"]) == [0, 0]
+
+
 def test_write_byte_by_byte_bytes_col_format():
     """
     Tests the alignment of Byte counts with respect to hyphen

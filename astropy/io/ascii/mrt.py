@@ -487,7 +487,8 @@ class MrtHeader(cds.CdsHeader):
                         ra_c.h.round().astype("i1"),
                         ra_c.m.round().astype("i1"),
                         ra_c.s,
-                        dec_c.d.round().astype("i1"),
+                        # Strings, as an integer would lose the sign of -00 30 00.
+                        [f"{deg:+03.0f}" for deg in dec_c.d.tolist()],
                         dec_c.m.round().astype("i1"),
                         dec_c.s,
                     ]
@@ -519,16 +520,14 @@ class MrtHeader(cds.CdsHeader):
                                 description=descrip,
                             )
                         # Set default number of digits after decimal point for the
-                        # second values, and deg-min to (signed) 2-digit zero-padded integer.
+                        # second values, and minutes to 2-digit zero-padded integer.
                         if name == "RAs":
                             coord_col.format = "013.10f"
                         elif name == "DEs":
                             coord_col.format = "012.9f"
                         elif name == "RAh":
                             coord_col.format = "2d"
-                        elif name == "DEd":
-                            coord_col.format = "+03d"
-                        elif name.startswith(("RA", "DE")):
+                        elif name in ["RAm", "DEm"]:
                             coord_col.format = "02d"
                         self.cols.append(coord_col)
                     to_pop.append(i)  # Delete original ``SkyCoord`` column.
