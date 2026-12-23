@@ -104,17 +104,26 @@ class MrtHeader(cds.CdsHeader):
             mo.group("exp") != "",
         )
 
+    @staticmethod
+    def _get_valid_values(col):
+        """
+        Returns the values of a column which are not Null.
+        """
+        if isinstance(col, Masked):
+            return col.unmasked[~col.mask]
+        elif isinstance(col, MaskedColumn):
+            return col.data.data[~col.mask]
+        else:
+            return col.data
+
     def _set_column_val_limits(self, col):
         """
         Sets the ``col.min`` and ``col.max`` column attributes,
         taking into account columns with Null values.
         """
-        col.max = max(col)
-        col.min = min(col)
-        if col.max is np.ma.core.MaskedConstant:
-            col.max = None
-        if col.min is np.ma.core.MaskedConstant:
-            col.min = None
+        values = self._get_valid_values(col)
+        col.max = max(values, default=0)
+        col.min = min(values, default=0)
 
     def column_float_formatter(self, col):
         """
@@ -172,12 +181,28 @@ class MrtHeader(cds.CdsHeader):
 
             maxprec = max(maxprec, fmt[1] + fmt[2])
 
+        # Unless ``formats`` is passed, all values are written in the Format set below.
+        # This can need more digits and space than the values had until now.
+        minwidth = 0
+        if col.info.name not in self.data.formats:
+            if fformat == "E":
+                for val in col.str_vals:
+                    digits = re.sub(r"[eE].*|\D", "", val or "").strip("0")
+                    maxdec = max(maxdec, len(digits) - 1)
+                maxprec = max(maxprec, maxdec + 1)
+            fmt = f".{maxdec}{fformat.lower()}"
+            minwidth = max(
+                (len(format(val, fmt)) for val in self._get_valid_values(col)),
+                default=0,
+            )
+
         if fformat == "E":
             # If ``formats`` not passed.
             if getattr(col, "formatted_width", None) is None:
                 col.formatted_width = maxsize
                 if sign:
                     col.formatted_width += 1
+            col.formatted_width = max(col.formatted_width, minwidth)
             # Number of digits after decimal is replaced by the precision
             # for values in Scientific notation, when writing that Format.
             col.fortran_format = fformat + str(col.formatted_width) + "." + str(maxprec)
@@ -194,6 +219,7 @@ class MrtHeader(cds.CdsHeader):
                 # Keep leading zero, if already set in format - primarily for `seconds` columns
                 # in coordinates; may need extra case if this is to be also supported with `sign`.
                 lead = "0"
+            col.formatted_width = max(col.formatted_width, minwidth)
             col.fortran_format = fformat + str(col.formatted_width) + "." + str(maxdec)
             col.format = lead + col.fortran_format[1:] + "f"
 
@@ -287,7 +313,7 @@ class MrtHeader(cds.CdsHeader):
         # Iterate over the columns to write Byte-By-Byte rows.
         for i, col in enumerate(self.cols):
             if col.format is not None:
-                col.formatted_width = max(len(sval) for sval in col.str_vals)
+                col.formatted_width = max(1, *(len(sval) for sval in col.str_vals))
 
             # Set MRTColumn type, size and format.
             if np.issubdtype(col.dtype, np.integer):
@@ -629,6 +655,16 @@ class MrtData(cds.CdsData):
 
     _subfmt = "MRT"
     splitter_class = MrtSplitter
+
+    def str_vals(self):
+        """
+        Pads Null values to the width of their column in the Byte-By-Byte
+        description, or a column which only has Null values would be missing.
+        """
+        return [
+            [val or " " * (getattr(col, "formatted_width", None) or 0) for val in vals]
+            for col, vals in zip(self.cols, super().str_vals())
+        ]
 
     def write(self, lines):
         self.splitter.delimiter = " "

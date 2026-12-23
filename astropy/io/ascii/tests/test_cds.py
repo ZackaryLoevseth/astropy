@@ -113,15 +113,15 @@ def test_write_readme_with_default_options():
         " Bytes Format Units  Label     Explanations",
         "--------------------------------------------------------------------------------",
         " 1- 8  A8     ---    names   Description of names",
-        "10-14  E5.1   ---    e       Description of e    ",
-        "16-23  F8.5   ---    d       Description of d    ",
-        "25-31  E7.1   ---    s       Description of s    ",
-        "33-35  I3     ---    i       Description of i    ",
+        "10-18  E9.3   ---    e       Description of e    ",
+        "20-27  F8.5   ---    d       Description of d    ",
+        "29-35  E7.1   ---    s       Description of s    ",
+        "37-39  I3     ---    i       Description of i    ",
         "--------------------------------------------------------------------------------",
         "Notes:",
         "--------------------------------------------------------------------------------",
-        "HD81809  1e-07  22.25608   2e+00  67",
-        "HD103095 -3e+06 27.25000  -9e+34 -30",
+        "HD81809   1.00e-07 22.25608   2e+00  67",
+        "HD103095 -3.16e+06 27.25000  -9e+34 -30",
     ]
     t = ascii.read(test_dat)
     out = StringIO()
@@ -137,9 +137,9 @@ def test_write_empty_table():
 
 def test_write_null_data_values():
     exp_output = [
-        "HD81809  1e-07  22.25608  2.0e+00  67",
-        "HD103095 -3e+06 27.25000 -9.0e+34 -30",
-        "Sun                       5.3e+27    ",
+        "HD81809   1.00e-07 22.25608  2.0e+00  67",
+        "HD103095 -3.16e+06 27.25000 -9.0e+34 -30",
+        "Sun                          5.3e+27    ",
     ]
     t = ascii.read(test_dat)
     t.add_row(
@@ -224,8 +224,8 @@ def test_write_byte_by_byte_for_masked_column():
         "--------------------------------------------------------------------------------",
         "Notes:",
         "--------------------------------------------------------------------------------",
-        "HD81809  1e-07    2e+00  67 5.0 20",
-        "HD103095         -9e+34 -30 5.0 20",
+        "HD81809  1e-07      2e+00  67 5.0 20",
+        "HD103095           -9e+34 -30 5.0 20",
     ]
     t = ascii.read(test_dat)
     t.add_column([5.0, 5.0], name="sameF")
@@ -238,6 +238,46 @@ def test_write_byte_by_byte_for_masked_column():
     i_bbb = lines.index("=" * 80)
     lines = lines[i_bbb:]  # Select Byte-By-Byte section and later lines.
     assert lines == exp_output
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        pytest.param([5e-05, 12.3456, -987.654], id="one value in scientific notation"),
+        pytest.param([1.2345e-05, 2e-100, 3e-07], id="longer exponent"),
+        pytest.param(
+            MaskedColumn([1, 12564, -98213], mask=[True, False, False]),
+            id="integers after a null",
+        ),
+        pytest.param(MaskedColumn([1, 2, 3], mask=True), id="only null integers"),
+        pytest.param(MaskedColumn([0.5, 1, 2], mask=True), id="only null floats"),
+        pytest.param(MaskedColumn(["x", "y", "z"], mask=True), id="only null strings"),
+        pytest.param(
+            Masked(Quantity([0, 1e-05, -98213.5], "m"), mask=[True, False, False]),
+            id="masked quantity",
+        ),
+        pytest.param(Column([12.3, 456.0, 0.5], format="%.3g"), id="column format"),
+        pytest.param(
+            Column([1e-05, -12.5, 456.0], format="%.3g"),
+            id="column format with one value in scientific notation",
+        ),
+    ],
+)
+def test_write_bytes_match_values(values):
+    """
+    The bytes in the Byte-By-Byte section have to be those where the values are
+    written. Otherwise this column and all others after it are read back wrong.
+    """
+    t = QTable({"a": values, "b": [10, 20, 30]})
+    out = StringIO()
+    t.write(out, format="ascii.mrt")
+    result = ascii.read(out.getvalue(), format="mrt")
+    assert list(result["b"]) == [10, 20, 30]
+    mask = getattr(values, "mask", np.zeros(3, dtype=bool))
+    assert np.all(np.ma.getmaskarray(result["a"]) == mask)
+    if not np.all(mask):
+        valid = getattr(values, "unmasked", np.ma.getdata(values))[~mask]
+        assert_allclose(result["a"][~mask], getattr(valid, "value", valid), rtol=1e-15)
 
 
 # Coordinates of ASASSN-15lh
@@ -259,24 +299,24 @@ _coordp = SkyCoord(192.06343503, 17.77402684, unit=u.deg)
                 " Bytes Format Units  Label     Explanations",
                 "--------------------------------------------------------------------------------",
                 " 1- 8  A8     ---    names   Description of names    ",
-                "10-14  E5.1   ---    e       Description of e        ",
-                "16-23  F8.5   ---    d       Description of d        ",
-                "25-31  E7.1   ---    s       Description of s        ",
-                "33-35  I3     ---    i       Description of i        ",
-                "37-39  F3.1   ---    sameF   Description of sameF    ",
-                "41-42  I2     ---    sameI   Description of sameI    ",
-                "44-45  I2     h      RAh     Right Ascension (hour)  ",
-                "47-48  I2     min    RAm     Right Ascension (minute)",
-                "50-62  F13.10 s      RAs     Right Ascension (second)",
-                "   64  A1     ---    DE-     Sign of Declination     ",
-                "65-66  I2     deg    DEd     Declination (degree)    ",
-                "68-69  I2     arcmin DEm     Declination (arcmin)    ",
-                "71-82  F12.9  arcsec DEs     Declination (arcsec)    ",
+                "10-18  E9.3   ---    e       Description of e        ",
+                "20-27  F8.5   ---    d       Description of d        ",
+                "29-35  E7.1   ---    s       Description of s        ",
+                "37-39  I3     ---    i       Description of i        ",
+                "41-43  F3.1   ---    sameF   Description of sameF    ",
+                "45-46  I2     ---    sameI   Description of sameI    ",
+                "48-49  I2     h      RAh     Right Ascension (hour)  ",
+                "51-52  I2     min    RAm     Right Ascension (minute)",
+                "54-66  F13.10 s      RAs     Right Ascension (second)",
+                "   68  A1     ---    DE-     Sign of Declination     ",
+                "69-70  I2     deg    DEd     Declination (degree)    ",
+                "72-73  I2     arcmin DEm     Declination (arcmin)    ",
+                "75-86  F12.9  arcsec DEs     Declination (arcsec)    ",
                 "--------------------------------------------------------------------------------",
                 "Notes:",
                 "--------------------------------------------------------------------------------",
-                "HD81809  1e-07  22.25608   2e+00  67 5.0 20 22 02 15.4500000000 -61 39 34.599996000",
-                "HD103095 -3e+06 27.25000  -9e+34 -30 5.0 20 12 48 15.2244072000 +17 46 26.496624000",
+                "HD81809   1.00e-07 22.25608   2e+00  67 5.0 20 22 02 15.4500000000 -61 39 34.599996000",
+                "HD103095 -3.16e+06 27.25000  -9e+34 -30 5.0 20 12 48 15.2244072000 +17 46 26.496624000",
             ],
             id="generic",
         ),
@@ -290,24 +330,24 @@ _coordp = SkyCoord(192.06343503, 17.77402684, unit=u.deg)
                 " Bytes Format Units  Label     Explanations",
                 "--------------------------------------------------------------------------------",
                 " 1- 8  A8     ---    names   Description of names    ",
-                "10-14  E5.1   ---    e       Description of e        ",
-                "16-23  F8.5   ---    d       Description of d        ",
-                "25-31  E7.1   ---    s       Description of s        ",
-                "33-35  I3     ---    i       Description of i        ",
-                "37-39  F3.1   ---    sameF   Description of sameF    ",
-                "41-42  I2     ---    sameI   Description of sameI    ",
-                "44-45  I2     h      RAh     Right Ascension (hour)  ",
-                "47-48  I2     min    RAm     Right Ascension (minute)",
-                "50-62  F13.10 s      RAs     Right Ascension (second)",
-                "   64  A1     ---    DE-     Sign of Declination     ",
-                "65-66  I2     deg    DEd     Declination (degree)    ",
-                "68-69  I2     arcmin DEm     Declination (arcmin)    ",
-                "71-82  F12.9  arcsec DEs     Declination (arcsec)    ",
+                "10-18  E9.3   ---    e       Description of e        ",
+                "20-27  F8.5   ---    d       Description of d        ",
+                "29-35  E7.1   ---    s       Description of s        ",
+                "37-39  I3     ---    i       Description of i        ",
+                "41-43  F3.1   ---    sameF   Description of sameF    ",
+                "45-46  I2     ---    sameI   Description of sameI    ",
+                "48-49  I2     h      RAh     Right Ascension (hour)  ",
+                "51-52  I2     min    RAm     Right Ascension (minute)",
+                "54-66  F13.10 s      RAs     Right Ascension (second)",
+                "   68  A1     ---    DE-     Sign of Declination     ",
+                "69-70  I2     deg    DEd     Declination (degree)    ",
+                "72-73  I2     arcmin DEm     Declination (arcmin)    ",
+                "75-86  F12.9  arcsec DEs     Declination (arcsec)    ",
                 "--------------------------------------------------------------------------------",
                 "Notes:",
                 "--------------------------------------------------------------------------------",
-                "HD81809  1e-07  22.25608   2e+00  67 5.0 20 12 48 15.2244072000 +17 46 26.496624000",
-                "HD103095 -3e+06 27.25000  -9e+34 -30 5.0 20 12 48 15.2244072000 +17 46 26.496624000",
+                "HD81809   1.00e-07 22.25608   2e+00  67 5.0 20 12 48 15.2244072000 +17 46 26.496624000",
+                "HD103095 -3.16e+06 27.25000  -9e+34 -30 5.0 20 12 48 15.2244072000 +17 46 26.496624000",
             ],
             id="positive_de",
         ),
@@ -321,19 +361,19 @@ _coordp = SkyCoord(192.06343503, 17.77402684, unit=u.deg)
                 " Bytes Format Units  Label     Explanations",
                 "--------------------------------------------------------------------------------",
                 " 1- 8  A8     ---    names   Description of names",
-                "10-14  E5.1   ---    e       Description of e    ",
-                "16-23  F8.5   ---    d       Description of d    ",
-                "25-31  E7.1   ---    s       Description of s    ",
-                "33-35  I3     ---    i       Description of i    ",
-                "37-39  F3.1   ---    sameF   Description of sameF",
-                "41-42  I2     ---    sameI   Description of sameI",
-                "44-59  F16.12 deg    GLON    Galactic Longitude  ",
-                "61-76  F16.12 deg    GLAT    Galactic Latitude   ",
+                "10-18  E9.3   ---    e       Description of e    ",
+                "20-27  F8.5   ---    d       Description of d    ",
+                "29-35  E7.1   ---    s       Description of s    ",
+                "37-39  I3     ---    i       Description of i    ",
+                "41-43  F3.1   ---    sameF   Description of sameF",
+                "45-46  I2     ---    sameI   Description of sameI",
+                "48-63  F16.12 deg    GLON    Galactic Longitude  ",
+                "65-80  F16.12 deg    GLAT    Galactic Latitude   ",
                 "--------------------------------------------------------------------------------",
                 "Notes:",
                 "--------------------------------------------------------------------------------",
-                "HD81809  1e-07  22.25608   2e+00  67 5.0 20 330.071639591690 -45.548080484609",
-                "HD103095 -3e+06 27.25000  -9e+34 -30 5.0 20 330.071639591690 -45.548080484609",
+                "HD81809   1.00e-07 22.25608   2e+00  67 5.0 20 330.071639591690 -45.548080484609",
+                "HD103095 -3.16e+06 27.25000  -9e+34 -30 5.0 20 330.071639591690 -45.548080484609",
             ],
             id="galactic",
         ),
@@ -347,19 +387,19 @@ _coordp = SkyCoord(192.06343503, 17.77402684, unit=u.deg)
                 " Bytes Format Units  Label     Explanations",
                 "--------------------------------------------------------------------------------",
                 " 1- 8  A8     ---    names   Description of names                       ",
-                "10-14  E5.1   ---    e       Description of e                           ",
-                "16-23  F8.5   ---    d       Description of d                           ",
-                "25-31  E7.1   ---    s       Description of s                           ",
-                "33-35  I3     ---    i       Description of i                           ",
-                "37-39  F3.1   ---    sameF   Description of sameF                       ",
-                "41-42  I2     ---    sameI   Description of sameI                       ",
-                "44-59  F16.12 deg    ELON    Ecliptic Longitude (geocentrictrueecliptic)",
-                "61-76  F16.12 deg    ELAT    Ecliptic Latitude (geocentrictrueecliptic) ",
+                "10-18  E9.3   ---    e       Description of e                           ",
+                "20-27  F8.5   ---    d       Description of d                           ",
+                "29-35  E7.1   ---    s       Description of s                           ",
+                "37-39  I3     ---    i       Description of i                           ",
+                "41-43  F3.1   ---    sameF   Description of sameF                       ",
+                "45-46  I2     ---    sameI   Description of sameI                       ",
+                "48-63  F16.12 deg    ELON    Ecliptic Longitude (geocentrictrueecliptic)",
+                "65-80  F16.12 deg    ELAT    Ecliptic Latitude (geocentrictrueecliptic) ",
                 "--------------------------------------------------------------------------------",
                 "Notes:",
                 "--------------------------------------------------------------------------------",
-                "HD81809  1e-07  22.25608   2e+00  67 5.0 20 306.224208650096 -45.621789850825",
-                "HD103095 -3e+06 27.25000  -9e+34 -30 5.0 20 306.224208650096 -45.621789850825",
+                "HD81809   1.00e-07 22.25608   2e+00  67 5.0 20 306.224208650096 -45.621789850825",
+                "HD103095 -3.16e+06 27.25000  -9e+34 -30 5.0 20 306.224208650096 -45.621789850825",
             ],
             id="ecliptic",
         ),
@@ -454,8 +494,8 @@ Byte-by-byte Description of file: table.dat
                                            tediously long description. But they
                                            do sometimes have them. Better to put
                                            extra details in the notes.
-10-14  E5.1   ---    e                      Description of e
-16-23  F8.5   ---    d                      Description of d
+10-18  E9.3   ---    e                      Description of e
+20-27  F8.5   ---    d                      Description of d
 --------------------------------------------------------------------------------
 """
     t = ascii.read(test_dat)
